@@ -1,0 +1,110 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/Azure/azure-dev/main/schemas/v1.0/azure.yaml.json
+# =============================================================
+# Azure Developer CLI (azd) 설정 파일
+# -------------------------------------------------------------
+# 이 파일은 프로젝트의 인프라 및 애플리케이션 구성을 정의합니다.
+# azd up 명령 실행 시 이 파일을 참조하여 리소스 생성과 배포를 수행합니다.
+# =============================================================
+
+# 1. 프로젝트 기본 정보
+# -------------------------------------------------------------
+name: azd-get-started-with-ai-agents # 프로젝트 이름 (리소스 그룹 생성 시 접두사로 사용됨)
+metadata:
+  template: azd-get-started-with-ai-agents@2.1.0 # 템플릿 정보 (버전 관리용)
+requiredVersions:
+  azd: ">=1.14.0" # azd 최소 요구 버전 지정
+
+# 2. 실행 훅 (Hooks) 설정
+# -------------------------------------------------------------
+# 배포 프로세스의 특정 시점(pre/post)에 실행할 스크립트를 정의합니다.
+hooks:
+  # preup: 'azd up' 명령 시작 직전 (프로비저닝 전)에 실행
+  preup:
+    posix: # Linux/macOS 환경
+      shell: sh
+      run: chmod u+r+x ./scripts/validate_env_vars.sh; ./scripts/validate_env_vars.sh # 환경 변수 유효성 검사
+      interactive: true # 사용자 입력 허용 여부
+      continueOnError: false # 스크립트 실패 시 배포 중단
+    windows: # Windows 환경
+      shell: pwsh
+      run: ./scripts/validate_env_vars.ps1 # 환경 변수 유효성 검사 (PowerShell)
+      interactive: true
+      continueOnError: false      
+  
+  # postdeploy: 애플리케이션 배포(deploy) 완료 후에 실행
+  postdeploy:
+    windows:
+      shell: pwsh
+      run: ./scripts/postdeploy.ps1 # AI 모델 배포 확인 및 데이터 업로드 등 후속 작업
+      continueOnError: true # 실패해도 전체 프로세스는 성공으로 처리
+      interactive: true
+    posix:
+      shell: sh
+      run: chmod u+r+x ./scripts/postdeploy.sh; ./scripts/postdeploy.sh; # AI 모델 배포 확인 및 데이터 업로드
+      continueOnError: true
+      interactive: true
+
+# 3. 서비스 구성 (Services)
+# -------------------------------------------------------------
+# 배포할 애플리케이션 서비스들을 정의합니다.
+services:
+  # 서비스 이름: api_and_frontend (백엔드와 프론트엔드가 통합된 서비스)
+  api_and_frontend:
+    project: ./src # 소스 코드 경로 (Dockerfile이 위치한 곳)
+    language: py # 주 사용 언어 (Python)
+    host: containerapp # 호스팅 대상: Azure Container Apps
+    docker:
+      image: api_and_frontend # 생성될 도커 이미지 이름 태그
+      remoteBuild: true # 원격 빌드(ACR Tasks) 사용 (로컬 도커 데몬 없이 빌드 가능)
+
+# 4. 파이프라인 변수 (Pipeline Variables)
+# -------------------------------------------------------------
+# CI/CD 파이프라인이나 azd 환경에서 관리되는 환경 변수 목록입니다.
+# 이 변수들은 인프라 생성(Bicep) 결과나 사용자의 설정값들입니다.
+pipeline:
+  variables:
+    # --- 기본 Azure 리소스 정보 ---
+    - AZURE_RESOURCE_GROUP # 리소스 그룹 이름
+    - AZURE_AIHUB_NAME # AI Foundry Hub 이름
+    - AZURE_AIPROJECT_NAME # AI Project 이름
+    - AZURE_AISERVICES_NAME # Azure AI Services (Cognitive Services) 이름
+    - AZURE_SEARCH_SERVICE_NAME # Azure AI Search 서비스 이름
+    - AZURE_APPLICATION_INSIGHTS_NAME # App Insights 이름
+    - AZURE_CONTAINER_REGISTRY_NAME # Container Registry 이름
+    - AZURE_KEYVAULT_NAME # Key Vault 이름
+    - AZURE_STORAGE_ACCOUNT_NAME # Storage Account 이름
+    - AZURE_LOG_ANALYTICS_WORKSPACE_NAME # Log Analytics Workspace 이름
+    
+    # --- 기능 사용 여부 플래그 ---
+    - USE_CONTAINER_REGISTRY
+    - USE_APPLICATION_INSIGHTS
+    - USE_AZURE_AI_SEARCH_SERVICE # Azure AI Search 사용 여부 (RAG 패턴)
+    
+    # --- AI 에이전트(Chat) 설정 ---
+    - AZURE_AI_AGENT_NAME
+    - AZURE_AI_AGENT_ID
+    - AZURE_AI_AGENT_DEPLOYMENT_NAME # 챗 모델 배포 이름 (예: gpt-4o)
+    - AZURE_AI_AGENT_DEPLOYMENT_SKU
+    - AZURE_AI_AGENT_DEPLOYMENT_CAPACITY
+    - AZURE_AI_AGENT_MODEL_NAME # 모델 이름 (예: gpt-4o)
+    - AZURE_AI_AGENT_MODEL_FORMAT
+    - AZURE_AI_AGENT_MODEL_VERSION
+    
+    # --- 임베딩(Embedding) 모델 설정 ---
+    - AZURE_AI_EMBED_DEPLOYMENT_NAME # 임베딩 모델 배포 이름
+    - AZURE_AI_EMBED_DEPLOYMENT_SKU
+    - AZURE_AI_EMBED_DEPLOYMENT_CAPACITY
+    - AZURE_AI_EMBED_MODEL_NAME
+    - AZURE_AI_EMBED_MODEL_FORMAT
+    - AZURE_AI_EMBED_MODEL_VERSION
+    - AZURE_AI_EMBED_DIMENSIONS # 임베딩 차원 수
+    
+    # --- 검색 및 데이터 관련 ---
+    - AZURE_AI_SEARCH_INDEX_NAME # 생성/사용할 검색 인덱스 이름
+    - AZURE_EXISTING_AIPROJECT_RESOURCE_ID # 기존 AI 프로젝트 연결 시 ID
+    - AZURE_EXISTING_AIPROJECT_ENDPOINT # 기존 AI 프로젝트 엔드포인트
+    - AZURE_EXISTING_AGENT_ID # 기존 에이전트 ID
+    
+    # --- 모니터링 및 추적 ---
+    - ENABLE_AZURE_MONITOR_TRACING # Azure Monitor 추적 활성화
+    - OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT # GenAI 메시지 내용 캡처 여부
